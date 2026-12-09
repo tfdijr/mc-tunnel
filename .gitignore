@@ -1,0 +1,19 @@
+# Build outputs
+build/
+tools/
+.gradle/
+local.properties
+
+# Signing material
+*.keystore
+*.jks
+*.idsig
+
+# Packaged runtime (release ZIP is kept, extracted folder is not)
+dist/MC-Tunnel-Windows/
+
+# OS/IDE
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
