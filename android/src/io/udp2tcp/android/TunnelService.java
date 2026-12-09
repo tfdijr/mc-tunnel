@@ -22,6 +22,7 @@ import io.udp2tcp.core.TunnelException;
 import io.udp2tcp.core.TunnelListener;
 import io.udp2tcp.core.TunnelMode;
 import io.udp2tcp.core.TunnelState;
+import io.udp2tcp.core.TunnelTransport;
 
 public final class TunnelService extends Service implements TunnelListener {
     static final String ACTION_START = "io.udp2tcp.android.START";
@@ -35,6 +36,8 @@ public final class TunnelService extends Service implements TunnelListener {
     static final String EXTRA_TARGET_PORT = "targetPort";
     static final String EXTRA_SECRET = "secret";
     static final String EXTRA_TRANSPORT = "transport";
+    static final String EXTRA_P2P_UDP = "p2pUdp";
+    static final String EXTRA_P2P_TCP = "p2pTcp";
 
     private static final String CHANNEL_ID = "mc_tunnel";
     private static final int NOTIFICATION_ID = 19132;
@@ -80,7 +83,10 @@ public final class TunnelService extends Service implements TunnelListener {
         String targetPort = intent.getStringExtra(EXTRA_TARGET_PORT);
         String secret = intent.getStringExtra(EXTRA_SECRET);
         String transport = intent.getStringExtra(EXTRA_TRANSPORT);
-        startTunnel(mode, bindHost, bindPort, peerHost, peerPort, targetHost, targetPort, secret, transport);
+        boolean p2pUdp = intent.getBooleanExtra(EXTRA_P2P_UDP, false);
+        boolean p2pTcp = intent.getBooleanExtra(EXTRA_P2P_TCP, false);
+        startTunnel(mode, bindHost, bindPort, peerHost, peerPort, targetHost, targetPort,
+                secret, transport, p2pUdp, p2pTcp);
     }
 
     private void startFromPreferences() {
@@ -107,12 +113,14 @@ public final class TunnelService extends Service implements TunnelListener {
                 prefs.getString("peerPort", "9000"),
                 prefs.getString("targetHost", "127.0.0.1"),
                 prefs.getString("targetPort", "19132"),
-                "", prefs.getString("transport", "0"));
+                "", prefs.getString("transport", "0"),
+                prefs.getBoolean("p2pUdp", false), prefs.getBoolean("p2pTcp", false));
     }
 
     private void startTunnel(String mode, String bindHost, String bindPort,
                              String peerHost, String peerPort,
-                             String targetHost, String targetPort, String secret, String transport) {
+                             String targetHost, String targetPort, String secret, String transport,
+                             boolean p2pUdp, boolean p2pTcp) {
         stopEngine();
         TunnelBus.reset();
         TunnelBus.setState(TunnelState.STARTING, "正在启动…");
@@ -122,17 +130,23 @@ public final class TunnelService extends Service implements TunnelListener {
             boolean server = !"1".equals(mode);
             int localPort = parsePort(bindPort, "本地端口");
             if (server) {
-                config = TunnelConfig.server(bindHost, localPort,
-                        targetHost, parsePort(targetPort, "目标 UDP 端口"), secret == null ? "" : secret);
+                config = new TunnelConfig(TunnelMode.SERVER, bindHost, localPort,
+                        "", 0, targetHost, parsePort(targetPort, "目标 TCP/UDP 端口"),
+                        secret == null ? "" : secret,
+                        TunnelConfig.DEFAULT_CONNECT_TIMEOUT_MS,
+                        TunnelConfig.DEFAULT_SESSION_IDLE_MS,
+                        TunnelConfig.DEFAULT_MAX_SESSIONS,
+                        TunnelTransport.TCP, "/tunnel", p2pUdp, p2pTcp);
             } else {
-                if ("1".equals(transport)) {
-                    config = TunnelConfig.clientWss(bindHost, localPort,
-                            peerHost, parsePort(peerPort, "远程 TCP 端口"), secret == null ? "" : secret,
-                            "/tunnel");
-                } else {
-                    config = TunnelConfig.client(bindHost, localPort,
-                            peerHost, parsePort(peerPort, "远程 TCP 端口"), secret == null ? "" : secret);
-                }
+                TunnelTransport modeTransport = "1".equals(transport)
+                        ? TunnelTransport.WSS : TunnelTransport.TCP;
+                config = new TunnelConfig(TunnelMode.CLIENT, bindHost, localPort,
+                        peerHost, parsePort(peerPort, "远程 TCP/WSS 端口"),
+                        "", 0, secret == null ? "" : secret,
+                        TunnelConfig.DEFAULT_CONNECT_TIMEOUT_MS,
+                        TunnelConfig.DEFAULT_SESSION_IDLE_MS,
+                        TunnelConfig.DEFAULT_MAX_SESSIONS,
+                        modeTransport, "/tunnel", p2pUdp, p2pTcp);
             }
         } catch (IllegalArgumentException e) {
             fail(e.getMessage());

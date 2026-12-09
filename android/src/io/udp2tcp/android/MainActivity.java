@@ -39,6 +39,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -88,6 +89,8 @@ public final class MainActivity extends Activity {
     private EditText peerPort;
     private EditText secretField;
     private TextView secretToggle;
+    private Switch p2pUdpSwitch;
+    private Switch p2pTcpSwitch;
 
     private LinearLayout statusPill;
     private DotView statusDot;
@@ -172,6 +175,8 @@ public final class MainActivity extends Activity {
         content.addView(buildHeader());
         content.addView(space(16));
         content.addView(buildConfigCard());
+        content.addView(space(12));
+        content.addView(buildP2PCard());
         content.addView(space(12));
         content.addView(buildStatusCard());
         content.addView(space(12));
@@ -370,6 +375,46 @@ public final class MainActivity extends Activity {
         hint.setPadding(0, dp(4), 0, 0);
         block.addView(hint);
         return block;
+    }
+
+    private View buildP2PCard() {
+        LinearLayout card = card();
+        LinearLayout titleRow = row();
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(label("P2P 直连加速", 15, COLOR_TEXT, true));
+        TextView badge = text("实用功能", 9, COLOR_TEAL, true);
+        badge.setPadding(dp(7), dp(3), dp(7), dp(3));
+        badge.setBackground(rounded(withAlpha(COLOR_TEAL, 28), dp(8), dp(1), withAlpha(COLOR_TEAL, 80)));
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        badgeParams.leftMargin = dp(8);
+        titleRow.addView(badge, badgeParams);
+        titleRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        card.addView(titleRow);
+
+        LinearLayout switches = row();
+        switches.setGravity(Gravity.CENTER_VERTICAL);
+        p2pUdpSwitch = new Switch(this);
+        p2pUdpSwitch.setText("UDP 直连");
+        p2pUdpSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        p2pUdpSwitch.setTextColor(COLOR_TEXT);
+        p2pUdpSwitch.setPadding(0, 0, dp(8), 0);
+        p2pUdpSwitch.setChecked(false);
+        switches.addView(p2pUdpSwitch, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+        p2pTcpSwitch = new Switch(this);
+        p2pTcpSwitch.setText("TCP 直连");
+        p2pTcpSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        p2pTcpSwitch.setTextColor(COLOR_TEXT);
+        p2pTcpSwitch.setChecked(false);
+        switches.addView(p2pTcpSwitch, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        card.addView(switches);
+
+        TextView hint = text("连接成功后尝试直连；失败自动回退中继，原因会写入运行日志",
+                9, COLOR_FAINT, false);
+        hint.setPadding(0, dp(2), 0, 0);
+        card.addView(hint);
+        return card;
     }
 
     private View buildStatusCard() {
@@ -674,6 +719,14 @@ public final class MainActivity extends Activity {
             secretToggle.setEnabled(enabled);
             secretToggle.setAlpha(enabled ? 1f : 0.55f);
         }
+        if (p2pUdpSwitch != null) {
+            p2pUdpSwitch.setEnabled(enabled);
+            p2pUdpSwitch.setAlpha(enabled ? 1f : 0.55f);
+        }
+        if (p2pTcpSwitch != null) {
+            p2pTcpSwitch.setEnabled(enabled);
+            p2pTcpSwitch.setAlpha(enabled ? 1f : 0.55f);
+        }
     }
 
     private void updateStats(TunnelStats stats, TunnelState state) {
@@ -852,6 +905,8 @@ public final class MainActivity extends Activity {
         intent.putExtra(TunnelService.EXTRA_SECRET, secret);
         intent.putExtra(TunnelService.EXTRA_TRANSPORT,
                 String.valueOf(transportSwitch.selected()));
+        intent.putExtra(TunnelService.EXTRA_P2P_UDP, p2pUdpSwitch.isChecked());
+        intent.putExtra(TunnelService.EXTRA_P2P_TCP, p2pTcpSwitch.isChecked());
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 startForegroundService(intent);
@@ -944,6 +999,8 @@ public final class MainActivity extends Activity {
         peerPort.setText(prefs.getString("peerPort", "9000"));
         modeSwitch.select(prefs.getInt("mode", 1), false);
         transportSwitch.select(prefs.getInt("transport", 0), false);
+        p2pUdpSwitch.setChecked(prefs.getBoolean("p2pUdp", false));
+        p2pTcpSwitch.setChecked(prefs.getBoolean("p2pTcp", false));
     }
 
     private void saveSettings() {
@@ -959,6 +1016,8 @@ public final class MainActivity extends Activity {
                 .putString("peerHost", peerHost.getText().toString().trim())
                 .putString("peerPort", peerPort.getText().toString().trim())
                 .putInt("transport", transportSwitch.selected())
+                .putBoolean("p2pUdp", p2pUdpSwitch.isChecked())
+                .putBoolean("p2pTcp", p2pTcpSwitch.isChecked())
                 .putBoolean("requiresSecret", secretField.getText().length() > 0)
                 .apply();
     }

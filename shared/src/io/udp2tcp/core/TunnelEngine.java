@@ -284,6 +284,7 @@ public final class TunnelEngine {
         private final AtomicInteger nextTcpSession = new AtomicInteger(1);
         private volatile SecureChannel channel;
         private volatile Transport tcpTransport;
+        private volatile P2PManager p2p;
         private volatile boolean active;
         private Thread worker;
         private Thread reader;
@@ -449,6 +450,7 @@ public final class TunnelEngine {
                     }
                 });
                 reader.start();
+                startP2P(next);
                 setState(TunnelState.CONNECTED, "隧道已连接 · " + config.peerHost() + ":" + config.peerPort()
                         + " · " + config.transport().label());
                 log(LogLevel.SUCCESS, "已连接服务器 " + config.peerHost() + ":" + config.peerPort()
@@ -459,6 +461,79 @@ public final class TunnelEngine {
                     transport.close();
                 }
                 throw e;
+            }
+        }
+
+        private void startP2P(final SecureChannel source) {
+            if (!config.p2pUdp() && !config.p2pTcp()) {
+                return;
+            }
+            P2PManager manager = new P2PManager(config.p2pUdp(), config.p2pTcp(), true,
+                    source.p2pKey(), new P2PManager.Callbacks() {
+                @Override
+                public void sendRelayControl(byte type, byte[] payload) {
+                    try {
+                        source.sendFrame(type, 0, payload);
+                    } catch (IOException e) {
+                        log(LogLevel.WARN, "P2P 候选发送失败: " + safeMessage(e));
+                    }
+                }
+
+                @Override
+                public void sendRelayTcp(byte type, int session, byte[] payload) {
+                    try {
+                        source.sendFrame(type, session, payload);
+                        if (type == Frame.TCP_DATA) {
+                            addUp(payload.length);
+                        }
+                    } catch (IOException ignored) {
+                        // relay may be gone
+                    }
+                }
+
+                @Override
+                public void deliverUdp(int session, byte[] payload) {
+                    ClientSession local = byId.get(session);
+                    if (local == null) {
+                        return;
+                    }
+                    try {
+                        udp.send(new DatagramPacket(payload, payload.length,
+                                local.source.getAddress(), local.source.getPort()));
+                    } catch (IOException e) {
+                        log(LogLevel.WARN, "P2P UDP 回写失败: " + safeMessage(e));
+                    }
+                }
+
+                @Override
+                public void deliverTcp(byte type, int session, byte[] payload) {
+                    handleTcpFrame(new Frame(type, session, payload));
+                }
+
+                @Override
+                public void recordUp(int bytes) {
+                    addUp(bytes);
+                }
+
+                @Override
+                public void recordDown(int bytes) {
+                    addDown(bytes);
+                }
+
+                @Override
+                public void log(LogLevel level, String message) {
+                    TunnelEngine.this.log(level, message);
+                }
+            });
+            p2p = manager;
+            manager.start();
+        }
+
+        private void stopP2P() {
+            P2PManager current = p2p;
+            p2p = null;
+            if (current != null) {
+                current.stop();
             }
         }
 
@@ -481,6 +556,11 @@ public final class TunnelEngine {
                         source.sendFrame(Frame.PONG, 0, EMPTY);
                     } else if (frame.type == Frame.TCP_DATA || frame.type == Frame.TCP_CLOSE) {
                         handleTcpFrame(frame);
+                    } else if (frame.type == Frame.P2P_INFO) {
+                        P2PManager current = p2p;
+                        if (current != null) {
+                            current.onRelayControl(frame);
+                        }
                     } else if (frame.type == Frame.ERROR) {
                         log(LogLevel.WARN, "服务器提示: " + new String(frame.payload, StandardCharsets.UTF_8));
                     }
@@ -508,6 +588,7 @@ public final class TunnelEngine {
             if (oldTransport != null) {
                 oldTransport.close();
             }
+            stopP2P();
             clearSessions();
             queue.clear();
             if (active) {
@@ -550,6 +631,10 @@ public final class TunnelEngine {
                     log(LogLevel.INFO, "新 UDP 会话 #" + id + " ← " + source);
                 }
                 session.lastActivity = System.nanoTime();
+                P2PManager direct = p2p;
+                if (direct != null && direct.sendUdp(session.id, payload)) {
+                    continue;
+                }
                 if (!queue.offer(new Outbound(Frame.DATA, session.id, payload))) {
                     warnQueue("发送队列已满，丢弃一个 UDP 数据包");
                 }
@@ -595,7 +680,10 @@ public final class TunnelEngine {
                 }
                 tcpSessions.put(id, session);
                 try {
-                    channel.sendFrame(Frame.TCP_OPEN, id, EMPTY);
+                    P2PManager direct = p2p;
+                    if (direct == null || !direct.sendTcp(Frame.TCP_OPEN, id, EMPTY)) {
+                        channel.sendFrame(Frame.TCP_OPEN, id, EMPTY);
+                    }
                 } catch (IOException e) {
                     tcpSessions.remove(id);
                     session.close();
@@ -629,8 +717,12 @@ public final class TunnelEngine {
                         closeTcpSession(session.id, false);
                         return;
                     }
-                    current.sendFrame(Frame.TCP_DATA, session.id, Arrays.copyOf(buffer, count));
-                    addUp(count);
+                    byte[] data = Arrays.copyOf(buffer, count);
+                    P2PManager direct = p2p;
+                    if (direct == null || !direct.sendTcp(Frame.TCP_DATA, session.id, data)) {
+                        current.sendFrame(Frame.TCP_DATA, session.id, data);
+                        addUp(count);
+                    }
                     session.lastActivity = System.nanoTime();
                 }
             } catch (IOException e) {
@@ -672,7 +764,10 @@ public final class TunnelEngine {
                 SecureChannel current = channel;
                 if (current != null) {
                     try {
-                        current.sendFrame(Frame.TCP_CLOSE, id, EMPTY);
+                        P2PManager direct = p2p;
+                        if (direct == null || !direct.sendTcp(Frame.TCP_CLOSE, id, EMPTY)) {
+                            current.sendFrame(Frame.TCP_CLOSE, id, EMPTY);
+                        }
                     } catch (IOException ignored) {
                         // connection is probably gone
                     }
@@ -853,6 +948,7 @@ public final class TunnelEngine {
                     new ConcurrentHashMap<Integer, RemoteTcpSession>();
             private volatile SecureChannel channel;
             private volatile Transport transport;
+            private volatile P2PManager p2p;
             private volatile boolean open = true;
             private final AtomicLong lastWarning = new AtomicLong();
 
@@ -880,6 +976,7 @@ public final class TunnelEngine {
                     updateClientState();
                     log(LogLevel.SUCCESS, "客户端认证成功 " + remote + " · " + accepted.description()
                             + (next.isEncrypted() ? " · AES-256-GCM 加密" : " · 未加密"));
+                    startP2P(next);
                     readLoop(next);
                 } catch (IOException e) {
                     if (active && open) {
@@ -887,6 +984,7 @@ public final class TunnelEngine {
                     }
                 } finally {
                     open = false;
+                    stopP2P();
                     closeSessions();
                     SecureChannel current = channel;
                     if (current != null) {
@@ -911,6 +1009,89 @@ public final class TunnelEngine {
                 }
             }
 
+            private void startP2P(final SecureChannel source) {
+                if (!config.p2pUdp() && !config.p2pTcp()) {
+                    return;
+                }
+                P2PManager manager = new P2PManager(config.p2pUdp(), config.p2pTcp(), false,
+                        source.p2pKey(), new P2PManager.Callbacks() {
+                    @Override
+                    public void sendRelayControl(byte type, byte[] payload) {
+                        try {
+                            source.sendFrame(type, 0, payload);
+                        } catch (IOException e) {
+                            log(LogLevel.WARN, "P2P 候选发送失败: " + safeMessage(e));
+                        }
+                    }
+
+                    @Override
+                    public void sendRelayTcp(byte type, int session, byte[] payload) {
+                        try {
+                            source.sendFrame(type, session, payload);
+                            if (type == Frame.TCP_DATA) {
+                                addDown(payload.length);
+                            }
+                        } catch (IOException ignored) {
+                            // relay may be gone
+                        }
+                    }
+
+                    @Override
+                    public void deliverUdp(int session, byte[] payload) {
+                        ServerSession targetSession = sessions.get(session);
+                        if (targetSession == null) {
+                            try {
+                                targetSession = createSession(session);
+                            } catch (IOException e) {
+                                return;
+                            }
+                        }
+                        try {
+                            targetSession.socket.send(new DatagramPacket(payload, payload.length));
+                            targetSession.lastActivity = System.nanoTime();
+                        } catch (IOException e) {
+                            closeSession(session, true);
+                        }
+                    }
+
+                    @Override
+                    public void deliverTcp(byte type, int session, byte[] payload) {
+                        if (type == Frame.TCP_OPEN) {
+                            openTcpSession(session, source);
+                        } else if (type == Frame.TCP_DATA) {
+                            handleTcpData(session, payload, false);
+                        } else if (type == Frame.TCP_CLOSE) {
+                            closeTcpSession(session, false);
+                        }
+                    }
+
+                    @Override
+                    public void recordUp(int bytes) {
+                        addUp(bytes);
+                    }
+
+                    @Override
+                    public void recordDown(int bytes) {
+                        addDown(bytes);
+                    }
+
+                    @Override
+                    public void log(LogLevel level, String message) {
+                        TunnelEngine.this.log(level, message);
+                    }
+                });
+                p2p = manager;
+                manager.start();
+            }
+
+            private void stopP2P() {
+                P2PManager current = p2p;
+                p2p = null;
+                if (current != null) {
+                    current.stop();
+                }
+            }
+
             private void readLoop(SecureChannel source) throws IOException {
                 while (active && open) {
                     Frame frame = source.readFrame();
@@ -925,9 +1106,14 @@ public final class TunnelEngine {
                     } else if (frame.type == Frame.TCP_OPEN) {
                         openTcpSession(frame.session, source);
                     } else if (frame.type == Frame.TCP_DATA) {
-                        handleTcpData(frame.session, frame.payload);
+                        handleTcpData(frame.session, frame.payload, true);
                     } else if (frame.type == Frame.TCP_CLOSE) {
                         closeTcpSession(frame.session, false);
+                    } else if (frame.type == Frame.P2P_INFO) {
+                        P2PManager current = p2p;
+                        if (current != null) {
+                            current.onRelayControl(frame);
+                        }
                     } else if (frame.type == Frame.ERROR) {
                         log(LogLevel.WARN, "客户端提示: " + new String(frame.payload, StandardCharsets.UTF_8));
                     }
@@ -979,8 +1165,12 @@ public final class TunnelEngine {
                         if (count == 0) {
                             continue;
                         }
-                        source.sendFrame(Frame.TCP_DATA, session.id, Arrays.copyOf(buffer, count));
-                        addDown(count);
+                        byte[] data = Arrays.copyOf(buffer, count);
+                        P2PManager direct = p2p;
+                        if (direct == null || !direct.sendTcp(Frame.TCP_DATA, session.id, data)) {
+                            source.sendFrame(Frame.TCP_DATA, session.id, data);
+                            addDown(count);
+                        }
                         session.lastActivity = System.nanoTime();
                     }
                 } catch (IOException e) {
@@ -991,7 +1181,7 @@ public final class TunnelEngine {
                 }
             }
 
-            private void handleTcpData(int id, byte[] payload) {
+            private void handleTcpData(int id, byte[] payload, boolean count) {
                 RemoteTcpSession session = tcpSessions.get(id);
                 if (session == null || payload.length == 0) {
                     return;
@@ -999,7 +1189,9 @@ public final class TunnelEngine {
                 try {
                     session.output.write(payload);
                     session.output.flush();
-                    addUp(payload.length);
+                    if (count) {
+                        addUp(payload.length);
+                    }
                     session.lastActivity = System.nanoTime();
                 } catch (IOException e) {
                     closeTcpSession(id, true);
@@ -1024,7 +1216,10 @@ public final class TunnelEngine {
                 }
                 session.close();
                 if (notifyPeer) {
-                    sendTcpClose(channel, id);
+                    P2PManager direct = p2p;
+                    if (direct == null || !direct.sendTcp(Frame.TCP_CLOSE, id, EMPTY)) {
+                        sendTcpClose(channel, id);
+                    }
                 }
             }
 
@@ -1100,6 +1295,11 @@ public final class TunnelEngine {
                         SecureChannel current = channel;
                         if (current == null) {
                             break;
+                        }
+                        P2PManager direct = p2p;
+                        if (direct != null && direct.sendUdp(session.id, payload)) {
+                            session.lastActivity = System.nanoTime();
+                            continue;
                         }
                         current.sendFrame(Frame.DATA, session.id, payload);
                         session.lastActivity = System.nanoTime();
@@ -1189,6 +1389,7 @@ public final class TunnelEngine {
                 } catch (IOException ignored) {
                     // best effort
                 }
+                client.stopP2P();
                 client.closeSessions();
             }
             join(acceptThread, 1000);

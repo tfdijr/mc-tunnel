@@ -47,7 +47,7 @@ import java.awt.event.WindowEvent;
 import java.util.Properties;
 
 final class MainFrame extends JFrame {
-    private static final String VERSION = "1.0.0";
+    private static final String VERSION = "1.1.0";
 
     private final ModeSwitch modeSwitch = new ModeSwitch(0);
     private final ModeSwitch transportSwitch = new ModeSwitch(0, "普通 TCP", "Cloudflare WSS");
@@ -76,6 +76,8 @@ final class MainFrame extends JFrame {
     private PortField peerPort;
     private HintPasswordField secretField;
     private FlatButton secretToggle;
+    private FlatButton p2pUdpToggle;
+    private FlatButton p2pTcpToggle;
     private GradientButton actionButton;
     private JLabel errorLabel;
     private JLabel modeDescription;
@@ -440,6 +442,58 @@ final class MainFrame extends JFrame {
         return block;
     }
 
+    private JPanel buildP2PCard() {
+        RoundedPanel card = new RoundedPanel(new BorderLayout(12, 0),
+                Theme.SURFACE, Theme.BORDER, 16);
+        card.setBorder(new EmptyBorder(10, 16, 10, 16));
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
+        card.setPreferredSize(new Dimension(0, 84));
+        card.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel left = Ui.transparent(null);
+        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
+        JPanel titleRow = Ui.transparent(null);
+        titleRow.setLayout(new BoxLayout(titleRow, BoxLayout.X_AXIS));
+        titleRow.add(new SectionLabel("P2P 直连加速"));
+        titleRow.add(Ui.gap(8, 0));
+        titleRow.add(new Chip("实用功能", Theme.TEAL));
+        titleRow.add(Box.createHorizontalGlue());
+        left.add(titleRow);
+        left.add(Ui.gap(0, 5));
+        JLabel hint = Ui.label("连接成功后尝试，失败自动回退中继",
+                Theme.font(Font.PLAIN, 10), Theme.MUTED);
+        left.add(hint);
+        card.add(left, BorderLayout.CENTER);
+
+        JPanel buttons = Ui.transparent(null);
+        buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
+        p2pUdpToggle = new FlatButton("UDP 关", new Runnable() {
+            @Override
+            public void run() {
+                boolean next = !p2pUdpToggle.isToggled();
+                p2pUdpToggle.setToggled(next);
+                p2pUdpToggle.setText(next ? "UDP 开" : "UDP 关");
+            }
+        });
+        p2pTcpToggle = new FlatButton("TCP 关", new Runnable() {
+            @Override
+            public void run() {
+                boolean next = !p2pTcpToggle.isToggled();
+                p2pTcpToggle.setToggled(next);
+                p2pTcpToggle.setText(next ? "TCP 开" : "TCP 关");
+            }
+        });
+        p2pUdpToggle.setPreferredSize(new Dimension(72, 30));
+        p2pTcpToggle.setPreferredSize(new Dimension(72, 30));
+        p2pUdpToggle.setToolTipText("UDP 游戏数据尝试直连");
+        p2pTcpToggle.setToolTipText("TCP 信令尝试直连（通过可靠 UDP 通道）");
+        buttons.add(p2pUdpToggle);
+        buttons.add(Ui.gap(8, 0));
+        buttons.add(p2pTcpToggle);
+        card.add(buttons, BorderLayout.EAST);
+        return card;
+    }
+
     private JTextArea note(String text) {
         return note(text, 2, 34);
     }
@@ -479,6 +533,8 @@ final class MainFrame extends JFrame {
         stats.setPreferredSize(new Dimension(0, 104));
         stats.setAlignmentX(Component.LEFT_ALIGNMENT);
         top.add(stats);
+        top.add(Ui.gap(0, 12));
+        top.add(buildP2PCard());
         monitor.add(top, BorderLayout.NORTH);
         monitor.add(buildLogCard(), BorderLayout.CENTER);
         return monitor;
@@ -638,6 +694,10 @@ final class MainFrame extends JFrame {
         peerHost.setText(SettingsStore.get(properties, "client.peerHost", "127.0.0.1"));
         peerPort.setText(SettingsStore.get(properties, "client.peerPort", "9000"));
         transportSwitch.select(SettingsStore.getInt(properties, "client.transport", 0), false);
+        p2pUdpToggle.setToggled(Boolean.parseBoolean(SettingsStore.get(properties, "p2p.udp", "false")));
+        p2pTcpToggle.setToggled(Boolean.parseBoolean(SettingsStore.get(properties, "p2p.tcp", "false")));
+        p2pUdpToggle.setText(p2pUdpToggle.isToggled() ? "UDP 开" : "UDP 关");
+        p2pTcpToggle.setText(p2pTcpToggle.isToggled() ? "TCP 开" : "TCP 关");
         modeSwitch.select(SettingsStore.getInt(properties, "mode", 0), false);
         applyMode(modeSwitch.selected(), false);
         if (had) {
@@ -658,6 +718,8 @@ final class MainFrame extends JFrame {
         properties.setProperty("client.peerHost", peerHost.getText().trim());
         properties.setProperty("client.peerPort", peerPort.getText().trim());
         properties.setProperty("client.transport", String.valueOf(transportSwitch.selected()));
+        properties.setProperty("p2p.udp", String.valueOf(p2pUdpToggle.isToggled()));
+        properties.setProperty("p2p.tcp", String.valueOf(p2pTcpToggle.isToggled()));
         SettingsStore.save(properties);
     }
 
@@ -774,19 +836,29 @@ final class MainFrame extends JFrame {
     private TunnelConfig readConfig() {
         boolean server = modeSwitch.selected() == 0;
         String secret = new String(secretField.getPassword());
+        boolean p2pUdp = p2pUdpToggle.isToggled();
+        boolean p2pTcp = p2pTcpToggle.isToggled();
         if (server) {
-            return TunnelConfig.server(
+            return new TunnelConfig(TunnelMode.SERVER,
                     serverBindHost.getText(), parsePort(serverPort, "TCP 监听端口"),
-                    targetHost.getText(), parsePort(targetPort, "目标 UDP 端口"), secret);
+                    "", 0,
+                    targetHost.getText(), parsePort(targetPort, "目标 TCP/UDP 端口"),
+                    secret,
+                    TunnelConfig.DEFAULT_CONNECT_TIMEOUT_MS,
+                    TunnelConfig.DEFAULT_SESSION_IDLE_MS,
+                    TunnelConfig.DEFAULT_MAX_SESSIONS,
+                    TunnelTransport.TCP, "/tunnel", p2pUdp, p2pTcp);
         }
-        if (transportSwitch.selected() == 1) {
-            return TunnelConfig.clientWss(
-                    clientBindHost.getText(), parsePort(clientPort, "本地 TCP/UDP 端口"),
-                    peerHost.getText(), parsePort(peerPort, "Cloudflare WSS 端口"), secret, "/tunnel");
-        }
-        return TunnelConfig.client(
+        TunnelTransport transport = transportSwitch.selected() == 1
+                ? TunnelTransport.WSS : TunnelTransport.TCP;
+        return new TunnelConfig(TunnelMode.CLIENT,
                 clientBindHost.getText(), parsePort(clientPort, "本地 TCP/UDP 端口"),
-                peerHost.getText(), parsePort(peerPort, "远程 TCP 端口"), secret);
+                peerHost.getText(), parsePort(peerPort, "远程 TCP / WSS 端口"),
+                "", 0, secret,
+                TunnelConfig.DEFAULT_CONNECT_TIMEOUT_MS,
+                TunnelConfig.DEFAULT_SESSION_IDLE_MS,
+                TunnelConfig.DEFAULT_MAX_SESSIONS,
+                transport, "/tunnel", p2pUdp, p2pTcp);
     }
 
     private int parsePort(JTextField field, String label) {
@@ -904,6 +976,8 @@ final class MainFrame extends JFrame {
         secretField.setEnabled(enabled);
         secretToggle.setEnabled(enabled);
         transportSwitch.setEnabled(enabled);
+        p2pUdpToggle.setEnabled(enabled);
+        p2pTcpToggle.setEnabled(enabled);
     }
 
     private void updateStats() {

@@ -1,8 +1,8 @@
-# MC 隧道 — Bedrock TCP+UDP over TCP / Cloudflare WSS
+# MC 隧道 v1.1.0 — Bedrock TCP+UDP over TCP / Cloudflare WSS
 
 把 Minecraft 基岩版使用的 **TCP + UDP** 流量封装进 **TCP 或 WebSocket**，让安卓手机通过一个 TCP/HTTPS 入口加入 Windows 上的基岩版服务器。附带 Windows 桌面端和 Android 端，两端都有可视化界面。
 
-> 基岩版的 NetherNet 会先用 **TCP 19132** 做信令，再用 **UDP 19132** 传输游戏数据；本工具现在两条通道都转发。
+> 基岩版 1.26+ 的 NetherNet 会先用 **TCP 19132** 做信令，再用 **UDP 19132** 传输游戏数据；本工具现在两条通道都转发。
 
 ![Windows 主界面](dist/screenshots/windows-main.png)
 
@@ -32,6 +32,35 @@ Windows 包已内置精简 Java 运行时（约 48 MB），不需要另装 Java�
 - 每个安卓玩家的本地 TCP/UDP 来源会成为一个独立会话，服务端分别转发到 `127.0.0.1:19132`，所以多个玩家可以同时进同一个基岩版服务器。
 - 支持 **Cloudflare Tunnel 的 WSS**：Cloudflare 免费 HTTP 隧道通常只转发 HTTP/WebSocket，本工具会把隧道帧装进 WebSocket 二进制消息，因此可以直接走 `wss://你的域名/tunnel`。
 - 安卓端使用前台服务 + 运行期 CPU/Wi-Fi 唤醒锁，并提供“后台保活设置”按钮，切换到 Minecraft 后尽量保持隧道。
+
+## P2P 直连（v1.1.0 新增，独立“实用功能”卡片）
+
+Windows 和 Android 都有独立的 **P2P 直连加速** 卡片，带“实用功能”标识和两个开关：
+
+- **P2P UDP**：Minecraft 的 UDP 游戏数据尝试走直连；
+- **P2P TCP**：NetherNet 的 TCP 信令尝试走同一条可靠 UDP 直连通道。
+
+工作方式：
+
+```text
+先建立 Cloudflare WSS 中继
+        ↓
+通过中继交换 STUN 候选地址
+        ↓
+UDP 打洞 / 直连探测
+        ↓
+成功：UDP 直连；TCP 走可靠 UDP 通道
+失败：自动继续走中继，不影响游戏
+```
+
+注意：
+
+- 默认关闭，两端都要打开对应开关才会尝试。
+- 需要双方网络允许 UDP 打洞；同为 CGNAT/对称 NAT 时可能失败，失败会自动回退。
+- 没有公网 IPv4/IPv6 且不在同一局域网时，成功率取决于路由器 NAT 类型，不能保证直连。
+- 失败原因会写入运行日志，并输出到控制台（Windows 的 stdout/stderr、Android 的 logcat）。
+- 失败诊断会显示：对端候选数量、本端是否有公网候选、已发探测、收到对方探测、收到探测回应、收到加密包数量，用于区分防火墙/CGNAT 与候选交换问题。
+- 直连流量仍然使用由中继握手派生的 AES-GCM 密钥加密。
 
 ## 推荐拓扑：Windows 服务器 + Cloudflare Tunnel + 安卓玩家
 
@@ -97,7 +126,7 @@ ingress:
 cloudflared tunnel run <tunnel-name>
 ```
 
-Cloudflare 控制台的该主机名需要是 **HTTP 类型**路由（服务填 `http://127.0.0.1:9000`），并开启 **WebSockets**（默认开启）。那是给 `cloudflared access tcp` 用的，不能直接给 `wss://` 用。不需要在路由器上映射 UDP 19132，也不需要开放 9000 到公网。
+Cloudflare 控制台的该主机名需要是 **HTTP 类型**路由（服务填 `http://127.0.0.1:9000`），并开启 **WebSockets**（默认开启）。不要填 `tcp://localhost:9000`，那是给 `cloudflared access tcp` 用的，不能直接给 `wss://` 用。不需要在路由器上映射 UDP 19132，也不需要开放 9000 到公网。
 
 > 本工具的服务端在同一个 TCP 9000 端口上自动识别两种连接：
 > - 普通 TCP 隧道（直接连 9000）
@@ -116,7 +145,7 @@ Cloudflare 控制台的该主机名需要是 **HTTP 类型**路由（服务填 `
    - 共享密钥：与 Windows 服务端完全一致
 3. 点击 **启动隧道**，状态变为“已连接”。
 4. 建议在系统电池设置中允许本应用后台运行。
-5. 如果切换到 Minecraft 后断线，点 App 里的 **“后台保活设置”**，允许忽略电池优化；需要在系统设置里允许 **自启动、后台运行、后台高耗电**，并在最近任务里锁定本应用。
+5. 如果切换到 Minecraft 后断线，点 App 里的 **“后台保活设置”**，允许忽略电池优化；Vivo/iQOO 还需要在 i 管家/系统设置里允许 **自启动、后台运行、后台高耗电**，并在最近任务里锁定本应用。
 
 ### 4. Minecraft 里添加服务器
 
@@ -165,7 +194,7 @@ Minecraft 发出的 TCP 信令和 UDP 数据会先到本机 `127.0.0.1:19132` �
 
 要求：
 
-- JDK 17+
+- JDK 17+（构建脚本默认 `C:\Users\SJ\.jdks\openjdk-26`，可用 `-Jdk` 覆盖）
 - Android SDK：`platforms/android-35`、`build-tools/35.0.1`
 - Windows 10/11 x64，.NET Framework 4.8（系统自带，用于编译启动器）
 - Python + Pillow（仅重新生成图标时需要）

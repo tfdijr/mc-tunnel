@@ -28,6 +28,8 @@ public final class TunnelConfig {
     private final int maxSessions;
     private final TunnelTransport transport;
     private final String wssPath;
+    private final boolean p2pUdp;
+    private final boolean p2pTcp;
 
     public TunnelConfig(TunnelMode mode,
                         String bindHost, int bindPort,
@@ -38,7 +40,7 @@ public final class TunnelConfig {
                         int sessionIdleMs,
                         int maxSessions) {
         this(mode, bindHost, bindPort, peerHost, peerPort, targetHost, targetPort, secret,
-                connectTimeoutMs, sessionIdleMs, maxSessions, TunnelTransport.TCP, "/tunnel");
+                connectTimeoutMs, sessionIdleMs, maxSessions, TunnelTransport.TCP, "/tunnel", false, false);
     }
 
     public TunnelConfig(TunnelMode mode,
@@ -51,6 +53,22 @@ public final class TunnelConfig {
                         int maxSessions,
                         TunnelTransport transport,
                         String wssPath) {
+        this(mode, bindHost, bindPort, peerHost, peerPort, targetHost, targetPort, secret,
+                connectTimeoutMs, sessionIdleMs, maxSessions, transport, wssPath, false, false);
+    }
+
+    public TunnelConfig(TunnelMode mode,
+                        String bindHost, int bindPort,
+                        String peerHost, int peerPort,
+                        String targetHost, int targetPort,
+                        String secret,
+                        int connectTimeoutMs,
+                        int sessionIdleMs,
+                        int maxSessions,
+                        TunnelTransport transport,
+                        String wssPath,
+                        boolean p2pUdp,
+                        boolean p2pTcp) {
         if (mode == null) {
             throw new IllegalArgumentException("模式不能为空");
         }
@@ -88,6 +106,8 @@ public final class TunnelConfig {
             path = "/" + path;
         }
         this.wssPath = path;
+        this.p2pUdp = p2pUdp;
+        this.p2pTcp = p2pTcp;
     }
 
     private static String clean(String value) {
@@ -122,6 +142,8 @@ public final class TunnelConfig {
     public int maxSessions() { return maxSessions; }
     public TunnelTransport transport() { return transport; }
     public String wssPath() { return wssPath; }
+    public boolean p2pUdp() { return p2pUdp; }
+    public boolean p2pTcp() { return p2pTcp; }
 
     public String localEndpoint() {
         return bindHost + ":" + bindPort;

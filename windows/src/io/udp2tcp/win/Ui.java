@@ -957,6 +957,10 @@ class FlatButton extends JComponent {
         repaint();
     }
 
+    boolean isToggled() {
+        return toggled;
+    }
+
     void setHeight(int height) {
         this.height = height;
         setPreferredSize(new Dimension(getPreferredSize().width, height));

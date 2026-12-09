@@ -15,6 +15,7 @@ final class Frame {
     static final byte TCP_OPEN = 7;
     static final byte TCP_DATA = 8;
     static final byte TCP_CLOSE = 9;
+    static final byte P2P_INFO = 10;
 
     static final int MAX_PAYLOAD = 65_507;
     static final int HEADER = 7;
@@ -69,6 +70,7 @@ final class Frame {
             case TCP_OPEN: return "TCP_OPEN";
             case TCP_DATA: return "TCP_DATA";
             case TCP_CLOSE: return "TCP_CLOSE";
+            case P2P_INFO: return "P2P_INFO";
             default: return "TYPE-" + type;
         }
     }

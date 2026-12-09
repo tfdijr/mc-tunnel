@@ -40,6 +40,7 @@ final class SecureChannel {
     private final Cipher encryptCipher;
     private final Cipher decryptCipher;
     private final SecretKeySpec key;
+    private final byte[] p2pKey;
     private final byte[] sendPrefix;
     private final byte[] receivePrefix;
     private final Object sendLock = new Object();
@@ -92,6 +93,9 @@ final class SecureChannel {
 
         this.sendPrefix = ownPrefix;
         this.receivePrefix = peerPrefix;
+        byte[] p2pSecret = secret.length == 0 ? new byte[32] : secret;
+        this.p2pKey = hkdf(p2pSecret, concat(clientNonce, serverNonce),
+                "UDP2TCP-v1 p2p".getBytes(StandardCharsets.UTF_8), 32);
         if (encrypted) {
             byte[] keyBytes = hkdf(secret, concat(clientNonce, serverNonce),
                     "UDP2TCP-v1 encryption".getBytes(StandardCharsets.UTF_8), 32);
@@ -119,6 +123,10 @@ final class SecureChannel {
 
     boolean isEncrypted() {
         return encrypted;
+    }
+
+    byte[] p2pKey() {
+        return p2pKey;
     }
 
     void sendFrame(byte type, int session, byte[] payload) throws IOException {
