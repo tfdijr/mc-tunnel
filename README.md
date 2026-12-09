@@ -2,7 +2,7 @@
 
 把 Minecraft 基岩版使用的 **TCP + UDP** 流量封装进 **TCP 或 WebSocket**，让安卓手机通过一个 TCP/HTTPS 入口加入 Windows 上的基岩版服务器。附带 Windows 桌面端和 Android 端，两端都有可视化界面。
 
-> 基岩版 1.26+ 的 NetherNet 会先用 **TCP 19132** 做信令，再用 **UDP 19132** 传输游戏数据；本工具现在两条通道都转发。
+> 基岩版的 NetherNet 会先用 **TCP 19132** 做信令，再用 **UDP 19132** 传输游戏数据；本工具现在两条通道都转发。
 
 ![Windows 主界面](dist/screenshots/windows-main.png)
 
