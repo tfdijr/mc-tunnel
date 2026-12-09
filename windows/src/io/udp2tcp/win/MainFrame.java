@@ -460,8 +460,9 @@ final class MainFrame extends JFrame {
         titleRow.add(Box.createHorizontalGlue());
         left.add(titleRow);
         left.add(Ui.gap(0, 5));
-        JLabel hint = Ui.label("连接成功后尝试，失败自动回退中继",
-                Theme.font(Font.PLAIN, 10), Theme.MUTED);
+        JLabel hint = Ui.label("建议 Wi-Fi；移动数据下 P2P 成功率低",
+                Theme.font(Font.PLAIN, 9), Theme.MUTED);
+        hint.setToolTipText("移动数据通常是 CGNAT/对称 NAT，打洞成功率低且更耗流量；失败会自动回退中继");
         left.add(hint);
         card.add(left, BorderLayout.CENTER);
 

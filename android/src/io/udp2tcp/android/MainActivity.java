@@ -410,7 +410,7 @@ public final class MainActivity extends Activity {
         switches.addView(p2pTcpSwitch, new LinearLayout.LayoutParams(0, dp(40), 1f));
         card.addView(switches);
 
-        TextView hint = text("连接成功后尝试直连；失败自动回退中继，原因会写入运行日志",
+        TextView hint = text("建议使用 Wi-Fi；移动数据下打洞成功率低且更耗流量，失败自动回退中继",
                 9, COLOR_FAINT, false);
         hint.setPadding(0, dp(2), 0, 0);
         card.addView(hint);
