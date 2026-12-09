@@ -701,7 +701,7 @@ public final class MainActivity extends Activity {
         downStat.value.setText(formatRate(downRate));
         downStat.sub.setText("累计 " + formatBytes(stats.bytesDown));
         sessionStat.value.setText(String.valueOf(stats.sessions));
-        sessionStat.sub.setText("TCP 客户端 " + stats.clients);
+        sessionStat.sub.setText("UDP " + stats.udpSessions + " · TCP " + stats.tcpSessions);
         uptimeStat.value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         uptimeStat.value.setText(formatUptime(stats.uptimeMs));
         uptimeStat.sub.setText(secretField != null && secretField.getText().length() > 0
@@ -721,7 +721,7 @@ public final class MainActivity extends Activity {
             downStat.value.setText("0 B/s");
             downStat.sub.setText("累计 0 B");
             sessionStat.value.setText("0");
-            sessionStat.sub.setText("TCP 客户端 0");
+            sessionStat.sub.setText("UDP 0 · TCP 0");
             uptimeStat.value.setText("00:00:00");
             uptimeStat.sub.setText("未启动");
         }

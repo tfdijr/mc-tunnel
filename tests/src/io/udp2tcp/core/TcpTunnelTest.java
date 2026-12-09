@@ -61,6 +61,12 @@ public final class TcpTunnelTest {
             if (client.snapshot().sessions < 1) {
                 throw new AssertionError("client did not report a TCP session");
             }
+            if (client.snapshot().bytesUp < payload.length) {
+                throw new AssertionError("client TCP bytesUp=" + client.snapshot().bytesUp);
+            }
+            if (client.snapshot().bytesDown < payload.length) {
+                throw new AssertionError("client TCP bytesDown=" + client.snapshot().bytesDown);
+            }
             if (!clientLog.has("新 TCP 会话")) {
                 throw new AssertionError("missing TCP session log");
             }

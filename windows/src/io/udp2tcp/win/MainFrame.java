@@ -926,7 +926,8 @@ final class MainFrame extends JFrame {
 
         upCard.setValue(Ui.formatRate(upRate), "累计 " + Ui.formatBytes(stats.bytesUp));
         downCard.setValue(Ui.formatRate(downRate), "累计 " + Ui.formatBytes(stats.bytesDown));
-        sessionCard.setValue(String.valueOf(stats.sessions), "TCP 客户端 " + stats.clients);
+        sessionCard.setValue(String.valueOf(stats.sessions),
+                "UDP " + stats.udpSessions + " · TCP " + stats.tcpSessions);
         uptimeCard.setValue(Ui.formatUptime(stats.uptimeMs),
                 encryptionActive() ? "AES-256-GCM" : "未启用加密");
 
@@ -939,7 +940,7 @@ final class MainFrame extends JFrame {
         downRate = 0;
         upCard.setValue("0 B/s", "累计 0 B");
         downCard.setValue("0 B/s", "累计 0 B");
-        sessionCard.setValue("0", "TCP 客户端 0");
+        sessionCard.setValue("0", "UDP 0 · TCP 0");
         uptimeCard.setValue("00:00:00", encryptionActive() ? "AES-256-GCM" : "未启用加密");
     }
 

@@ -146,11 +146,13 @@ public final class TunnelEngine {
     public TunnelStats snapshot() {
         Runtime current = runtime;
         int sessions = current == null ? 0 : current.sessionCount();
+        int udpSessions = current == null ? 0 : current.udpSessionCount();
+        int tcpSessions = current == null ? 0 : current.tcpSessionCount();
         int clients = current == null ? 0 : current.clientCount();
         boolean connected = current != null && current.peerConnected();
         long uptime = running.get() ? Math.max(0, System.currentTimeMillis() - startedAt) : 0;
         return new TunnelStats(bytesUp.get(), bytesDown.get(), packetsUp.get(), packetsDown.get(),
-                sessions, clients, connected, uptime);
+                sessions, udpSessions, tcpSessions, clients, connected, uptime);
     }
 
     void addUp(int bytes) {
@@ -217,6 +219,8 @@ public final class TunnelEngine {
         void stop();
         void housekeep();
         int sessionCount();
+        int udpSessionCount();
+        int tcpSessionCount();
         int clientCount();
         boolean peerConnected();
     }
@@ -626,6 +630,7 @@ public final class TunnelEngine {
                         return;
                     }
                     current.sendFrame(Frame.TCP_DATA, session.id, Arrays.copyOf(buffer, count));
+                    addUp(count);
                     session.lastActivity = System.nanoTime();
                 }
             } catch (IOException e) {
@@ -649,6 +654,7 @@ public final class TunnelEngine {
                 try {
                     session.output.write(frame.payload);
                     session.output.flush();
+                    addDown(frame.payload.length);
                     session.lastActivity = System.nanoTime();
                 } catch (IOException e) {
                     closeTcpSession(frame.session, true);
@@ -744,6 +750,16 @@ public final class TunnelEngine {
         @Override
         public int sessionCount() {
             return byId.size() + tcpSessions.size();
+        }
+
+        @Override
+        public int udpSessionCount() {
+            return byId.size();
+        }
+
+        @Override
+        public int tcpSessionCount() {
+            return tcpSessions.size();
         }
 
         @Override
@@ -964,6 +980,7 @@ public final class TunnelEngine {
                             continue;
                         }
                         source.sendFrame(Frame.TCP_DATA, session.id, Arrays.copyOf(buffer, count));
+                        addDown(count);
                         session.lastActivity = System.nanoTime();
                     }
                 } catch (IOException e) {
@@ -982,6 +999,7 @@ public final class TunnelEngine {
                 try {
                     session.output.write(payload);
                     session.output.flush();
+                    addUp(payload.length);
                     session.lastActivity = System.nanoTime();
                 } catch (IOException e) {
                     closeTcpSession(id, true);
@@ -1189,6 +1207,24 @@ public final class TunnelEngine {
             int total = 0;
             for (ClientConn client : clients) {
                 total += client.sessions.size() + client.tcpSessions.size();
+            }
+            return total;
+        }
+
+        @Override
+        public int udpSessionCount() {
+            int total = 0;
+            for (ClientConn client : clients) {
+                total += client.sessions.size();
+            }
+            return total;
+        }
+
+        @Override
+        public int tcpSessionCount() {
+            int total = 0;
+            for (ClientConn client : clients) {
+                total += client.tcpSessions.size();
             }
             return total;
         }
