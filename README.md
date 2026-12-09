@@ -165,7 +165,7 @@ Minecraft 发出的 TCP 信令和 UDP 数据会先到本机 `127.0.0.1:19132` �
 
 要求：
 
-- JDK 17+（构建脚本默认 `C:\Users\SJ\.jdks\openjdk-26`，可用 `-Jdk` 覆盖）
+- JDK 17+
 - Android SDK：`platforms/android-35`、`build-tools/35.0.1`
 - Windows 10/11 x64，.NET Framework 4.8（系统自带，用于编译启动器）
 - Python + Pillow（仅重新生成图标时需要）
