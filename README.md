@@ -2,7 +2,7 @@
 
 把 Minecraft 基岩版使用的 **TCP + UDP** 流量封装进 **TCP 或 WebSocket**，让安卓手机通过一个 TCP/HTTPS 入口加入 Windows 上的基岩版服务器。附带 Windows 桌面端和 Android 端，两端都有可视化界面。
 
-> 基岩版 1.26+ 的 NetherNet 会先用 **TCP 19132** 做信令，再用 **UDP 19132** 传输游戏数据；本工具现在两条通道都转发。
+> 基岩版的 NetherNet 会先用 **TCP 19132** 做信令，再用 **UDP 19132** 传输游戏数据；本工具现在两条通道都转发。
 
 ![Windows 主界面](dist/screenshots/windows-main.png)
 
@@ -20,14 +20,14 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | [`dist/MC-Tunnel-Windows-x64.zip`](dist/MC-Tunnel-Windows-x64.zip) | 解压后双击 `MC-Tunnel.exe`，免安装 |
-| Android 7.0+ | [`dist/MC-Tunnel-Android.apk`](dist/MC-Tunnel-Android.apk) | 自签名调试 APK，需允许“安装未知应用” |
+| Windows 10/11 x64 | [`Dist/MC-Tunnel-Windows-x64.zip`](Dist/MC-Tunnel-Windows-x64.zip) | 解压后双击 `MC-Tunnel.exe`，免安装 |
+| Android 7.0+ | [`Dist/MC-Tunnel-Android.apk`](Dist/MC-Tunnel-Android.apk) | 自签名调试 APK，需允许“安装未知应用” |
 
-Windows 包已内置精简 Java 运行时（约 48 MB），不需要另装 Java。Android APK 使用 `minSdk 24`、`targetSdk 35`。
+Windows 包已内置精简 Java 运行时（约 48 MB），不需要另装 Java。Android APK 使用 `minSdk 24`、`targetSdk35`。
 
 ## 为什么适合 Minecraft 基岩版
 
-- 基岩版 1.26+ 使用 **NetherNet**：TCP 19132 信令 + UDP 19132 游戏数据。本工具在 Windows 侧同时连接这两个端口，并把两条流复用进一个 TCP/WSS 隧道。
+- 基岩版使用 **NetherNet**：TCP 19132 信令 + UDP 19132 游戏数据。本工具在 Windows 侧同时连接这两个端口，并把两条流复用进一个 TCP/WSS 隧道。
 - **只需要放行 TCP 端口**，不用把 UDP 19132 暴露到公网。
 - 每个安卓玩家的本地 TCP/UDP 来源会成为一个独立会话，服务端分别转发到 `127.0.0.1:19132`，所以多个玩家可以同时进同一个基岩版服务器。
 - 支持 **Cloudflare Tunnel 的 WSS**：Cloudflare 免费 HTTP 隧道通常只转发 HTTP/WebSocket，本工具会把隧道帧装进 WebSocket 二进制消息，因此可以直接走 `wss://你的域名/tunnel`。
@@ -85,7 +85,7 @@ Windows cloudflared ──► 127.0.0.1:9000
 
 ### 1. Windows 服务端
 
-1. 先启动 Minecraft 基岩版服务器。1.26+ 的 BDS 会监听 **TCP 19132 + UDP 19132**。
+1. 先启动 Minecraft 基岩版服务器 的 BDS 会监听 **TCP 19132 + UDP 19132**。
 2. 在 `server.properties` 中确认/加入：
    ```properties
    server-port=19132
@@ -195,7 +195,7 @@ Minecraft 发出的 TCP 信令和 UDP 数据会先到本机 `127.0.0.1:19132` �
 
 要求：
 
-- JDK 17+（构建脚本默认 `C:\Users\SJ\.jdks\openjdk-26`，可用 `-Jdk` 覆盖）
+- JDK 17
 - Android SDK：`platforms/android-35`、`build-tools/35.0.1`
 - Windows 10/11 x64，.NET Framework 4.8（系统自带，用于编译启动器）
 - Python + Pillow（仅重新生成图标时需要）
@@ -211,7 +211,7 @@ Android 构建流程：`aapt2 → javac → d8 → zipalign → apksigner`。
 ### 运行协议测试
 
 ```powershell
-$j = "C:\Users\SJ\.jdks\openjdk-26"
+$j = "C:\Users\ID\.jdks\openjdk-26"
 $out = "build\test-classes"
 New-Item -ItemType Directory -Force $out | Out-Null
 $src = Get-ChildItem shared\src,tests\src -Recurse -Filter *.java | % FullName
