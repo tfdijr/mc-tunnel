@@ -1,39 +1,39 @@
-# MC 隧道 v1.1.0 — Bedrock TCP+UDP over TCP / Cloudflare WSS
+#MC隧道v1.1.0-Bedrock TCP+UDP over TCP/Cloudflare WSS
 
 把 Minecraft 基岩版使用的 **TCP + UDP** 流量封装进 **TCP 或 WebSocket**，让安卓手机通过一个 TCP/HTTPS 入口加入 Windows 上的基岩版服务器。附带 Windows 桌面端和 Android 端，两端都有可视化界面。
 
 > 基岩版的 NetherNet 会先用 **TCP 19132** 做信令，再用 **UDP 19132** 传输游戏数据；本工具现在两条通道都转发。
 
-![Windows 主界面](dist/screenshots/windows-main.png)
+![Windows 主界面](Dist/screenshots/windows-main.png)
 
 ## 运行效果
 
 服务端监听（同一 TCP 端口兼容普通 TCP 与 Cloudflare WSS）：
 
-![Windows 服务端](dist/screenshots/windows-server.png)
+![Windows 服务端](Dist/screenshots/windows-server.png)
 
 客户端经真实 Cloudflare Quick Tunnel + WSS 连接，并转发 12 个 Minecraft 大小的 UDP 测试包：
 
-![Cloudflare WSS 已连接](dist/screenshots/windows-cloudflare-wss.png)
+![Cloudflare WSS 已连接](Dist/screenshots/windows-cloudflare-wss.png)
 
 ## 已构建文件
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | [`Dist/MC-Tunnel-Windows-x64.zip`](Dist/MC-Tunnel-Windows-x64.zip) | 解压后双击 `MC-Tunnel.exe`，免安装 |
-| Android 7.0+ | [`Dist/MC-Tunnel-Android.apk`](Dist/MC-Tunnel-Android.apk) | 自签名调试 APK，需允许“安装未知应用” |
+|Windows10/11x64| [`Dist/MC-Tunnel-Windows-x64.zip`](Dist/MC-Tunnel-Windows-x64.zip) | 解压后双击 `MC-Tunnel.exe`，免安装 |
+|Android7.0+| [`Dist/MC-Tunnel-Android.apk`](Dist/MC-Tunnel-Android.apk) | 自签名调试 APK，需允许“安装未知应用” |
 
-Windows 包已内置精简 Java 运行时（约 48 MB），不需要另装 Java。Android APK 使用 `minSdk 24`、`targetSdk35`。
+Windows 包已内置精简 Java 运行时（约 48 MB），不需要另装 Java。Android APK 使用 `minSdk24`、`targetSdk35`。
 
 ## 为什么适合 Minecraft 基岩版
 
 - 基岩版使用 **NetherNet**：TCP 19132 信令 + UDP 19132 游戏数据。本工具在 Windows 侧同时连接这两个端口，并把两条流复用进一个 TCP/WSS 隧道。
 - **只需要放行 TCP 端口**，不用把 UDP 19132 暴露到公网。
 - 每个安卓玩家的本地 TCP/UDP 来源会成为一个独立会话，服务端分别转发到 `127.0.0.1:19132`，所以多个玩家可以同时进同一个基岩版服务器。
-- 支持 **Cloudflare Tunnel 的 WSS**：Cloudflare 免费 HTTP 隧道通常只转发 HTTP/WebSocket，本工具会把隧道帧装进 WebSocket 二进制消息，因此可以直接走 `wss://你的域名/tunnel`。
+- 支持 **Cloudflare Tunnel 的 WSS**：Cloudflare 免费 HTTP 隧道通常只转发 HTTP/WebSocket，本工具会把隧道帧装进 WebSocket 二进制消息，因此可以直接走 `WSS://你的域名/隧道`。
 - 安卓端使用前台服务 + 运行期 CPU/Wi-Fi 唤醒锁，并提供“后台保活设置”按钮，切换到 Minecraft 后尽量保持隧道。
 
-## P2P 直连（v1.1.0 新增，独立“实用功能”卡片）
+## P2P 直连（v1.1.0 新增，独立“实验功能”卡片） P2P 直连（v1.1.0 新增，独立“实验功能”卡片） P2P 直连（v1.1.0 新增，独立“实验功能”卡片） P2P 直连（v1.1.0 新增，独立“实验功能”卡片）
 
 Windows 和 Android 都有独立的 **P2P 直连加速** 卡片，带“实用功能”标识和两个开关：
 
@@ -42,14 +42,14 @@ Windows 和 Android 都有独立的 **P2P 直连加速** 卡片，带“实用�
 
 工作方式：
 
-```text
+```文本
 先建立 Cloudflare WSS 中继
         ↓
 通过中继交换 STUN 候选地址
         ↓
 UDP 打洞 / 直连探测
         ↓
-成功：UDP 直连；TCP 走可靠 UDP 通道
+成功：UDP直连；TCP可走靠UDP通道
 失败：自动继续走中继，不影响游戏
 ```
 
@@ -65,34 +65,34 @@ UDP 打洞 / 直连探测
 
 ## 推荐拓扑：Windows 服务器 + Cloudflare Tunnel + 安卓玩家
 
-```text
+```文本
 安卓 Minecraft
    │ TCP 19132（NetherNet 信令）+ UDP 19132（游戏数据）
    ▼
 安卓 MC 隧道（客户端，同时监听 TCP/UDP 19132）
-   │ WSS wss://mc.example.com/tunnel:443（AES-256-GCM）
+│WSS wss://mc.example.com/tunnel:443(AES-256-GCM)
    ▼
 Cloudflare 边缘 / Tunnel（HTTP 类型路由）
-   │ HTTP + WebSocket Upgrade
+│HTTP+WebSocket升级
    ▼
-Windows cloudflared ──► 127.0.0.1:9000
+云的Windows ── 127.0.0.1:9000
                               │
                         MC 隧道（服务端）
-                              │ TCP + UDP 127.0.0.1:19132
+│ TCP + UDP 127.0.0.1:19132 │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │ │
                               ▼
                     Minecraft 基岩版服务器（1.26+）
 ```
 
 ### 1. Windows 服务端
 
-1. 先启动 Minecraft 基岩版服务器 的 BDS 会监听 **TCP 19132 + UDP 19132**。
+1. 先启动 Minecraft 基岩版服务器 的 BDS 会监听 **接口是 TCP 19132 + UDP 19132**。
 2. 在 `server.properties` 中确认/加入：
-   ```properties
+   ```属性
    server-port=19132
    server-public-ip=127.0.0.1
    server-udp-ports=19132
    ```
-   修改后重启 BDS。`server-public-ip=127.0.0.1` 让服务端把客户端指回本机隧道。
+修改后重启BDS.`server-public-ip=127.0.0.1` 让服务端把客户端指回本机隧道。
 3. 解压 `MC-Tunnel-Windows-x64.zip`，双击 `MC-Tunnel.exe`。
 4. 模式选 **服务端**：
    - TCP 监听：`0.0.0.0` / `9000`
@@ -102,11 +102,11 @@ Windows cloudflared ──► 127.0.0.1:9000
 
 > 如果是旧版 BDS（RakNet 纯 UDP），同样填 19132，工具会继续兼容 UDP-only 服务端。
 
-### 2. Cloudflare Tunnel
+###2.CloudFlare隧道
 
-在 Windows 上安装 `cloudflared` 后，最简单的临时测试：
+在 Windows 上安装 `云焰的` 后，最简单的临时测试：
 
-```powershell
+```PowerShell
 cloudflared tunnel --url http://127.0.0.1:9000
 ```
 
