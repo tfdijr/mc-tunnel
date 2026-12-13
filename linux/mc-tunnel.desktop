@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MC Tunnel
+Name[zh_CN]=MC 隧道
+Comment=Minecraft Bedrock TCP+UDP tunnel
+Comment[zh_CN]=Minecraft 基岩版 TCP/UDP 隧道
+Exec=mc-tunnel
+Icon=mc-tunnel
+Terminal=false
+Categories=Network;Utility;
+Keywords=minecraft;tunnel;tcp;udp;cloudflare;
+StartupNotify=true

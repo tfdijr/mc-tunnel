@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+JAVA_BIN="java"
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    JAVA_BIN="$JAVA_HOME/bin/java"
+fi
+exec "$JAVA_BIN" -Dawt.useSystemAAFontSettings=on -Dswing.aatext=true \
+    -jar /usr/share/mc-tunnel/mc-tunnel.jar "$@"
