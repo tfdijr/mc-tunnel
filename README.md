@@ -25,6 +25,35 @@
 
 Windows 包已内置精简 Java 运行时（约 48 MB），不需要另装 Java。Android APK 使用 `minSdk24`、`targetSdk35`。
 
+## Linux 版（.deb）
+
+支持 Debian / Ubuntu / Kali 等。deb 不内置 Java 运行时，需要 Java 17 或更高版本。
+
+1. 下载 [`MC-Tunnel-Linux-all.deb`](https://github.com/tfdijr/mc-tunnel/raw/main/dist/MC-Tunnel-Linux-all.deb)。
+2. 在下载文件所在目录执行：
+
+   ```bash
+   sudo apt install ./MC-Tunnel-Linux-all.deb
+   ```
+
+3. 启动：
+
+   ```bash
+   mc-tunnel
+   ```
+
+   也可以从应用菜单打开“MC 隧道”。
+
+首次作为服务端监听前，请放行 TCP 9000：
+
+```bash
+sudo ufw allow 9000/tcp
+```
+
+配置保存在用户主目录的 `.udp2tcp` 下；deb 已内置中文字体，不需要额外安装字体。
+
+> Linux 版与 Windows 版使用同一套协议；P2P 失败会自动回退中继。
+
 ## 为什么适合 Minecraft 基岩版
 
 - 基岩版使用 **NetherNet**：TCP 19132 信令 + UDP 19132 游戏数据。本工具在 Windows 侧同时连接这两个端口，并把两条流复用进一个 TCP/WSS 隧道。
